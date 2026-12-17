@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>أداء مناديب البيك - لوحة التحكم الماستر</title>
+
+  <!-- خط عربي واضح وحديث (Cairo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js CDN للرسوم البيانية التفاعلية -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              dark: '#0f212e',
+              red: '#a61c1c',
+              teal: '#0b6b63',
+              bg: '#f3f5f8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Cairo', system-ui, sans-serif;
+      background-color: #f3f5f8;
+      color: #0f212e;
+    }
+
+    /* تحسين شكل شريط التمرير للجداول */
+    .custom-scrollbar::-webkit-scrollbar {
+      height: 7px;
+      width: 7px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #e5e7eb;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #9ca3af;
+      border-radius: 9999px;
+    }
+
+    /* تأثير الحد الأيمن الأحمر لبطاقات المؤشرات الرئيسية */
+    .kpi-accent-red {
+      border-right: 4px solid #a61c1c;
+    }
+
+    /* أزرار التبويب والفترات */
+    .pill-btn {
+      transition: all 0.2s ease;
+    }
+    .pill-btn.active {
+      background-color: #0f212e;
+      color: #ffffff;
+      border-color: #0f212e;
+      box-shadow: 0 2px 6px rgba(15, 33, 46, 0.18);
+    }
+
+    /* ترتيب الجدول */
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover {
+      background-color: #e9edf2;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-12">
+
+  <!-- الشريط العلوي (Header) -->
+  <header class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+      <!-- اليمين: العنوان والوصف -->
+      <div class="text-right">
+        <div class="flex items-center gap-3 flex-wrap">
+          <h1 id="dashboardTitle" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e] tracking-tight">
+            أداء مناديب البيك
+          </h1>
+          <button
+            id="openDataModalBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-[#0f212e] hover:bg-slate-50 shadow-sm transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-[#0b6b63]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+            إدارة البيانات / تعديل
+          </button>
+        </div>
+        <p id="dashboardSubtitle" class="text-sm text-slate-500 mt-1">
+          بيانات من 1 ديسمبر إلى الأربعاء 16 ديسمبر 2026
+        </p>
+      </div>
+
+      <!-- اليسار: ملاحظة تشغيلية -->
+      <div class="md:text-left text-right">
+        <span class="inline-block text-xs sm:text-sm text-slate-500 bg-white/70 border border-slate-200 px-3 py-1.5 rounded-xl">
+          النشط = مندوب سجّل طلباً واحداً على الأقل في اليوم
+        </span>
+      </div>
+    </div>
+
+    <!-- شريط الفلاتر -->
+    <div class="mt-5 flex flex-col gap-3">
+      <!-- أزرار الفترات السريعة -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-period="all" class="pill-btn period-pill active px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          كل الفترة
+        </button>
+        <button type="button" data-period="last1" class="pill-btn period-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          آخر يوم
+        </button>
+        <button type="button" data-period="last7" class="pill-btn period-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          آخر 7 أيام
+        </button>
+        <button type="button" data-period="custom" class="pill-btn period-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          مخصص
+        </button>
+      </div>
+
+      <!-- حقول التصفية: من / إلى / الفرع / المندوب / إعادة ضبط -->
+      <div class="flex flex-wrap items-end gap-3 pt-1">
+        <div class="flex flex-col gap-1 w-full sm:w-auto min-w-[145px]">
+          <label for="dateFrom" class="text-xs font-semibold text-slate-500">من</label>
+          <input id="dateFrom" type="date" value="2026-12-01" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0b6b63]/40" />
+        </div>
+
+        <div class="flex flex-col gap-1 w-full sm:w-auto min-w-[145px]">
+          <label for="dateTo" class="text-xs font-semibold text-slate-500">إلى</label>
+          <input id="dateTo" type="date" value="2026-12-16" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0b6b63]/40" />
+        </div>
+
+        <div class="flex flex-col gap-1 w-full sm:w-auto min-w-[170px]">
+          <label for="branchFilter" class="text-xs font-semibold text-slate-500">الفرع</label>
+          <select id="branchFilter" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0b6b63]/40">
+            <option value="all">كل الفروع</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1 w-full sm:w-auto min-w-[200px]">
+          <label for="repFilter" class="text-xs font-semibold text-slate-500">المندوب</label>
+          <select id="repFilter" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0b6b63]/40">
+            <option value="all">كل المناديب</option>
+          </select>
+        </div>
+
+        <button
+          id="resetFiltersBtn"
+          type="button"
+          class="px-5 py-2 rounded-full bg-white border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-100 transition shadow-sm"
+        >
+          إعادة ضبط
+        </button>
+      </div>
+    </div>
+
+    <hr class="mt-5 border-slate-200" />
+  </header>
+
+  <main class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+
+    <!-- شبكة بطاقات المؤشرات الرئيسية (KPI Cards) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 sm:gap-4">
+      <!-- إجمالي الطلبات -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 kpi-accent-red flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500">إجمالي الطلبات</span>
+        <div class="mt-2">
+          <div id="kpiTotalOrders" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0</div>
+          <div id="kpiWorkDaysSub" class="text-[11px] text-slate-400 mt-1">0 يوم عمل</div>
+        </div>
+      </div>
+
+      <!-- المناديب النشطون -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 kpi-accent-red flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500">المناديب النشطون</span>
+        <div class="mt-2">
+          <div id="kpiActiveReps" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0</div>
+          <div id="kpiActiveCarsSub" class="text-[11px] text-slate-400 mt-1">0 سيارة نشطة</div>
+        </div>
+      </div>
+
+      <!-- متوسط الطلبات لكل مندوب يومياً -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500 leading-snug">متوسط الطلبات لكل مندوب يومياً</span>
+        <div class="mt-2">
+          <div id="kpiAvgOrdersPerDay" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0.0</div>
+        </div>
+      </div>
+
+      <!-- الكيلومترات -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500">الكيلومترات</span>
+        <div class="mt-2">
+          <div id="kpiTotalKm" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0</div>
+          <div id="kpiKmCoverageSub" class="text-[11px] text-slate-400 mt-1">مسجلة لـ 0% من أيام العمل</div>
+        </div>
+      </div>
+
+      <!-- لترات البنزين -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500">لترات البنزين</span>
+        <div class="mt-2">
+          <div id="kpiTotalLiters" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0.0</div>
+        </div>
+      </div>
+
+      <!-- تكلفة البنزين (ريال) -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500">تكلفة البنزين (ريال)</span>
+        <div class="mt-2">
+          <div id="kpiTotalFuelCost" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0</div>
+        </div>
+      </div>
+
+      <!-- بنزين لكل طلب (ريال) -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+        <span class="text-xs font-semibold text-slate-500">بنزين لكل طلب (ريال)</span>
+        <div class="mt-2">
+          <div id="kpiFuelPerOrder" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0.00</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- البطاقة الإضافية (كم لكل طلب) مطابقة للتصميم الأصلي -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 sm:gap-4 -mt-2">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between col-span-1">
+        <span class="text-xs font-semibold text-slate-500">كم لكل طلب</span>
+        <div class="mt-2">
+          <div id="kpiKmPerOrder" class="text-2xl sm:text-3xl font-extrabold text-[#0f212e]">0.0</div>
+          <div class="text-[11px] text-slate-400 mt-1">على الأيام المسجّل فيها كم</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- قسم الرسوم البيانية (عمودين في الشاشات الكبيرة) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- الرسم الأيمن: الطلبات والمناديب النشطون يومياً -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <h2 class="text-base sm:text-lg font-bold text-[#0f212e] mb-4">الطلبات والمناديب النشطون يومياً</h2>
+        <div class="relative w-full h-[320px] sm:h-[360px]">
+          <canvas id="dailyComboChart"></canvas>
+        </div>
+      </div>
+
+      <!-- الرسم الأيسر: الطلبات حسب الفرع -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <h2 class="text-base sm:text-lg font-bold text-[#0f212e] mb-4">الطلبات حسب الفرع</h2>
+        <div class="relative w-full h-[320px] sm:h-[360px]">
+          <canvas id="branchBarChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- قسم التبويبات والجدول التفصيلي -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col gap-4">
+        <!-- أزرار التبويب -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-tab="reps" class="pill-btn tab-pill active px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+              المناديب
+            </button>
+            <button type="button" data-tab="daily" class="pill-btn tab-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+              يومي
+            </button>
+            <button type="button" data-tab="monthly" class="pill-btn tab-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+              شهري
+            </button>
+            <button type="button" data-tab="branches" class="pill-btn tab-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+              الفروع
+            </button>
+            <button type="button" data-tab="cars" class="pill-btn tab-pill px-4 py-1.5 rounded-full text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+              السيارات
+            </button>
+          </div>
+
+          <button
+            id="exportCsvBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition"
+          >
+            <svg class="w-4 h-4 text-[#0b6b63]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            تصدير CSV
+          </button>
+        </div>
+
+        <!-- مربع البحث -->
+        <div class="w-full sm:max-w-md">
+          <input
+            id="tableSearchInput"
+            type="text"
+            placeholder="ابحث باسم المندوب أو الفرع..."
+            class="w-full px-4 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0b6b63]/40 focus:bg-white transition"
+          />
+        </div>
+      </div>
+
+      <!-- الجدول القابل للفرز والتمرير -->
+      <div class="overflow-x-auto custom-scrollbar">
+        <table class="w-full text-sm text-right border-collapse">
+          <thead id="tableHead" class="bg-slate-50/90 text-slate-600 font-bold border-b border-slate-200">
+            <!-- يُبنى ديناميكياً عبر JavaScript -->
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100 text-slate-800">
+            <!-- يُبنى ديناميكياً عبر JavaScript -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="tableFooterInfo" class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
+        <!-- معلومات عدد السجلات -->
+      </div>
+    </section>
+  </main>
+
+  <!-- نافذة إدارة البيانات والتعديل (Modal) -->
+  <div id="dataModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- رأس النافذة -->
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-lg font-extrabold text-[#0f212e]">إدارة البيانات وإعدادات اللوحة (النسخة الماستر)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">يمكنك تعديل العنوان، سعر البنزين، إضافة/حذف السجلات، أو لصق بيانات CSV/Excel مباشرة.</p>
+        </div>
+        <button id="closeDataModalBtn" type="button" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition" aria-label="إغلاق">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- محتوى النافذة -->
+      <div class="p-6 overflow-y-auto space-y-6 custom-scrollbar">
+        <!-- الإعدادات العامة -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div>
+            <label for="cfgTitle" class="block text-xs font-bold text-slate-600 mb-1">عنوان اللوحة</label>
+            <input id="cfgTitle" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
+          </div>
+          <div>
+            <label for="cfgSubtitle" class="block text-xs font-bold text-slate-600 mb-1">النص الفرعي (الفترة)</label>
+            <input id="cfgSubtitle" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
+          </div>
+          <div>
+            <label for="cfgFuelPrice" class="block text-xs font-bold text-slate-600 mb-1">سعر لتر البنزين (ريال)</label>
+            <input id="cfgFuelPrice" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
+          </div>
+        </div>
+
+        <!-- إضافة سجل مندوب جديد -->
+        <div class="border border-slate-200 rounded-xl p-4">
+          <h4 class="text-sm font-bold text-[#0f212e] mb-3">إضافة مندوب / سجل جديد</h4>
+          <form id="addRepForm" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <input id="newRepName" type="text" required placeholder="اسم المندوب" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="newRepBranch" type="text" required placeholder="الفرع" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="newRepOrders" type="number" required min="0" placeholder="الطلبات" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="newRepDays" type="number" required min="1" placeholder="أيام العمل" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="newRepKm" type="number" min="0" placeholder="الكيلومترات (كم)" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="newRepFuelCost" type="number" min="0" step="0.5" placeholder="تكلفة البنزين (ريال)" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="newRepCar" type="text" placeholder="رقم السيارة (اختياري)" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <button type="submit" class="px-4 py-2 rounded-lg bg-[#0b6b63] text-white font-bold text-sm hover:bg-[#095750] transition">
+              + إضافة السجل
+            </button>
+          </form>
+        </div>
+
+        <!-- استيراد سريع عبر CSV / Excel -->
+        <div class="border border-slate-200 rounded-xl p-4">
+          <h4 class="text-sm font-bold text-[#0f212e] mb-1">لصق بيانات CSV / Excel (استبدال أو إضافة)</h4>
+          <p class="text-xs text-slate-500 mb-2">
+            التنسيق: <code>المندوب,الفرع,الطلبات,أيام_العمل,كم,بنزين_ريال,السيارة</code> (سطر لكل مندوب، بدون الحاجة لتعديل الكود).
+          </p>
+          <textarea
+            id="csvPasteInput"
+            rows="4"
+            placeholder="مثال:&#10;Ali Ahmed,Al-Samer,150,15,620,310,CAR-41&#10;Omar Salem,Obhur,142,14,540,280,CAR-42"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0b6b63]/40"
+          ></textarea>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button id="appendCsvBtn" type="button" class="px-4 py-1.5 rounded-lg bg-[#0f212e] text-white text-xs font-bold hover:opacity-90">
+              إضافة للبيانات الحالية
+            </button>
+            <button id="replaceCsvBtn" type="button" class="px-4 py-1.5 rounded-lg bg-[#a61c1c] text-white text-xs font-bold hover:opacity-90">
+              استبدال البيانات بالكامل
+            </button>
+            <button id="restoreDefaultBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">
+              استعادة البيانات الافتراضية
+            </button>
+          </div>
+          <div id="modalNotice" class="hidden mt-2 px-3 py-2 rounded-lg text-xs font-semibold"></div>
+        </div>
+      </div>
+
+      <!-- تذييل النافذة -->
+      <div class="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button id="saveSettingsBtn" type="button" class="px-5 py-2 rounded-xl bg-[#0b6b63] text-white text-sm font-bold hover:bg-[#095750] transition">
+          حفظ وتطبيق التعديلات
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. قسم الإعدادات والبيانات القابلة للتعديل (MASTER CONFIG & DATA)
+     * يمكنك تعديل العنوان أو سعر اللتر أو البيانات مباشرة هنا بسهولة
+     *************************************************************************/
+    const DEFAULT_CONFIG = {
+      title: 'أداء مناديب البيك',
+      subtitle: 'بيانات من 1 ديسمبر إلى الأربعاء 16 ديسمبر 2026',
+      fuelPricePerLiter: 2.18, // ريال سعودي لكل لتر (بنزين 91)
+    };
+
+    // البيانات الافتراضية لأهم 13 مندوباً مطابقة تماماً للصورة المرفقة + 27 مندوباً مكملاً لإجمالي 40 مندوباً
+    const DEFAULT_REPS_DATA = [
+      { rep: 'Shamim Khan OD', branch: 'Obhur Al-Drees', orders: 198, days: 16, km: 1114, liters: 192.7, fuelCost: 420, car: 'CAR-01', kmDays: 16 },
+      { rep: 'Ramzan Kathat OB', branch: 'Obhur', orders: 197, days: 16, km: 1078, liters: 206.4, fuelCost: 450, car: 'CAR-02', kmDays: 16 },
+      { rep: 'Mohamed Youssef AQ', branch: 'Al-Salhiya', orders: 195, days: 15, km: 132, liters: 183.5, fuelCost: 400, car: 'CAR-03', kmDays: 5 },
+      { rep: 'Fahad Chohan A1', branch: 'Al-Shakireen', orders: 187, days: 16, km: 373, liters: 160.6, fuelCost: 350, car: 'CAR-04', kmDays: 6 },
+      { rep: 'Awad Mahjoub OK', branch: 'Al-Tahlia', orders: 187, days: 16, km: 1024, liters: 172.0, fuelCost: 375, car: 'CAR-05', kmDays: 10 },
+      { rep: 'Ahmed Salam', branch: 'Al-Salama', orders: 183, days: 16, km: 256, liters: 178.9, fuelCost: 390, car: 'CAR-06', kmDays: 4 },
+      { rep: 'Abdelsalam Abdalla', branch: 'Baik Al-Hamdaniya', orders: 177, days: 14, km: 463, liters: 185.8, fuelCost: 405, car: 'CAR-07', kmDays: 6 },
+      { rep: 'Sajid Zahid OB', branch: 'Obhur', orders: 169, days: 16, km: 941, liters: 178.9, fuelCost: 390, car: 'CAR-08', kmDays: 9 },
+      { rep: 'Behredin Ebrie S55', branch: 'Al-Samer', orders: 167, days: 16, km: 551, liters: 0.0, fuelCost: 0, car: 'CAR-09', kmDays: 7 },
+      { rep: 'Hamza Mohmmed F1', branch: 'Palestine', orders: 166, days: 16, km: 0, liters: 162.8, fuelCost: 355, car: 'CAR-10', kmDays: 0 },
+      { rep: 'Noohullah Abdul A2', branch: 'Al-Safa', orders: 163, days: 16, km: 768, liters: 149.1, fuelCost: 325, car: 'CAR-11', kmDays: 8 },
+      { rep: 'Kamel Rashid', branch: 'Al-Shakireen', orders: 163, days: 15, km: 375, liters: 149.1, fuelCost: 325, car: 'CAR-12', kmDays: 5 },
+      { rep: 'Refaat Saleh H', branch: 'Baik Al-Mohammadiya', orders: 160, days: 16, km: 1427, liters: 195.0, fuelCost: 425, car: 'CAR-13', kmDays: 14 },
+
+      // سجلات إضافية لتغطية الفروع وإجمالي المؤشرات الظاهرة في اللوحة
+      { rep: 'Tariq Al-Otaibi', branch: 'Al-Samer', orders: 155, days: 15, km: 1210, liters: 181.2, fuelCost: 395, car: 'CAR-14', kmDays: 8 },
+      { rep: 'Bilal Ahmad', branch: 'Al-Samer', orders: 152, days: 15, km: 980, liters: 170.0, fuelCost: 371, car: 'CAR-15', kmDays: 6 },
+      { rep: 'Imran Khan', branch: 'Aramco', orders: 150, days: 15, km: 1120, liters: 165.0, fuelCost: 360, car: 'CAR-16', kmDays: 7 },
+      { rep: 'Yasser Mahmoud', branch: 'Aramco', orders: 148, days: 14, km: 990, liters: 158.0, fuelCost: 344, car: 'CAR-17', kmDays: 6 },
+      { rep: 'Salman Farooq', branch: 'Aramco', orders: 142, days: 14, km: 870, liters: 146.8, fuelCost: 320, car: 'CAR-18', kmDays: 5 },
+      { rep: 'Waleed Hassan', branch: 'Usfan', orders: 140, days: 14, km: 1290, liters: 160.6, fuelCost: 350, car: 'CAR-19', kmDays: 7 },
+      { rep: 'Nasser Al-Harbi', branch: 'Usfan', orders: 138, days: 14, km: 1180, liters: 153.7, fuelCost: 335, car: 'CAR-20', kmDays: 6 },
+      { rep: 'Faisal Qureshi', branch: 'Usfan', orders: 135, days: 14, km: 1050, liters: 149.1, fuelCost: 325, car: 'CAR-21', kmDays: 5 },
+      { rep: 'Rashed Ali', branch: 'Abdul Latif Jameel', orders: 132, days: 14, km: 910, liters: 142.2, fuelCost: 310, car: 'CAR-22', kmDays: 4 },
+      { rep: 'Zeeshan Malik', branch: 'Abdul Latif Jameel', orders: 128, days: 13, km: 840, liters: 137.6, fuelCost: 300, car: 'CAR-23', kmDays: 4 },
+      { rep: 'Adel Mansour', branch: 'Hira', orders: 126, days: 14, km: 790, liters: 133.0, fuelCost: 290, car: 'CAR-24', kmDays: 4 },
+      { rep: 'Mazen Ibrahim', branch: 'Hira', orders: 124, days: 13, km: 720, liters: 128.4, fuelCost: 280, car: 'CAR-25', kmDays: 3 },
+      { rep: 'Sami Al-Zahrani', branch: 'Al-Samer', orders: 122, days: 13, km: 880, liters: 135.3, fuelCost: 295, car: 'CAR-26', kmDays: 4 },
+      { rep: 'Arif Hussain', branch: 'Al-Salama', orders: 120, days: 13, km: 760, liters: 126.1, fuelCost: 275, car: 'CAR-27', kmDays: 3 },
+      { rep: 'Hani Saeed', branch: 'Al-Safa', orders: 118, days: 13, km: 810, liters: 123.9, fuelCost: 270, car: 'CAR-28', kmDays: 3 },
+      { rep: 'Usman Tariq', branch: 'Palestine', orders: 116, days: 13, km: 690, liters: 119.3, fuelCost: 260, car: 'CAR-29', kmDays: 3 },
+      { rep: 'Mostafa Kamel', branch: 'Al-Samer', orders: 115, days: 13, km: 940, liters: 128.4, fuelCost: 280, car: 'CAR-30', kmDays: 4 },
+      { rep: 'Naveed Akhtar', branch: 'Aramco', orders: 114, days: 12, km: 780, liters: 121.6, fuelCost: 265, car: 'CAR-31', kmDays: 3 },
+      { rep: 'Khaled Omar', branch: 'Usfan', orders: 113, days: 13, km: 1020, liters: 133.0, fuelCost: 290, car: 'CAR-32', kmDays: 4 },
+      { rep: 'Sohaib Raza', branch: 'Al-Salama', orders: 112, days: 13, km: 740, liters: 117.0, fuelCost: 255, car: 'CAR-33', kmDays: 3 },
+      { rep: 'Ehab Nasser', branch: 'Obhur', orders: 110, days: 12, km: 830, liters: 121.6, fuelCost: 265, car: 'CAR-34', kmDays: 4 },
+      { rep: 'Waqas Ali', branch: 'Al-Shakireen', orders: 108, days: 12, km: 680, liters: 114.7, fuelCost: 250, car: 'CAR-35', kmDays: 3 },
+      { rep: 'Majed Al-Ghamdi', branch: 'Al-Safa', orders: 105, days: 12, km: 720, liters: 112.4, fuelCost: 245, car: 'CAR-36', kmDays: 3 },
+      { rep: 'Kashif Mehmood', branch: 'Abdul Latif Jameel', orders: 102, days: 12, km: 640, liters: 105.5, fuelCost: 230, car: 'CAR-37', kmDays: 2 },
+      { rep: 'Tamer Fouad', branch: 'Hira', orders: 99, days: 11, km: 610, liters: 100.9, fuelCost: 220, car: 'CAR-38', kmDays: 2 },
+      { rep: 'Asad Ullah', branch: 'Obhur Al-Drees', orders: 95, days: 11, km: 590, liters: 96.3, fuelCost: 210, car: 'CAR-39', kmDays: 2 },
+      { rep: 'Ibrahim Saleh', branch: 'Al-Salhiya', orders: 90, days: 11, km: 530, liters: 91.7, fuelCost: 200, car: 'CAR-40', kmDays: 2 },
+    ];
+
+    // البيانات اليومية (1 إلى 16 ديسمبر 2026) مطابقة تماماً لشكل الرسم البياني في اللقطة
+    const DEFAULT_DAILY_DATA = [
+      { date: '2026-12-01', label: 'ديسمبر 1', orders: 312, activeReps: 34, km: 1920, fuelCost: 720 },
+      { date: '2026-12-02', label: 'ديسمبر 2', orders: 268, activeReps: 31, km: 1740, fuelCost: 645 },
+      { date: '2026-12-03', label: 'ديسمبر 3', orders: 425, activeReps: 35, km: 2480, fuelCost: 980 },
+      { date: '2026-12-04', label: 'ديسمبر 4', orders: 438, activeReps: 36, km: 2590, fuelCost: 1020 },
+      { date: '2026-12-05', label: 'ديسمبر 5', orders: 308, activeReps: 34, km: 1890, fuelCost: 715 },
+      { date: '2026-12-06', label: 'ديسمبر 6', orders: 260, activeReps: 34, km: 1620, fuelCost: 610 },
+      { date: '2026-12-07', label: 'ديسمبر 7', orders: 285, activeReps: 30, km: 1750, fuelCost: 675 },
+      { date: '2026-12-08', label: 'ديسمبر 8', orders: 298, activeReps: 37, km: 1830, fuelCost: 705 },
+      { date: '2026-12-09', label: 'ديسمبر 9', orders: 320, activeReps: 38, km: 1950, fuelCost: 745 },
+      { date: '2026-12-10', label: 'ديسمبر 10', orders: 548, activeReps: 39, km: 3210, fuelCost: 1260 },
+      { date: '2026-12-11', label: 'ديسمبر 11', orders: 522, activeReps: 39, km: 3090, fuelCost: 1210 },
+      { date: '2026-12-12', label: 'ديسمبر 12', orders: 356, activeReps: 37, km: 2150, fuelCost: 830 },
+      { date: '2026-12-13', label: 'ديسمبر 13', orders: 262, activeReps: 34, km: 1610, fuelCost: 615 },
+      { date: '2026-12-14', label: 'ديسمبر 14', orders: 285, activeReps: 37, km: 1780, fuelCost: 685 },
+      { date: '2026-12-15', label: 'ديسمبر 15', orders: 338, activeReps: 37, km: 2040, fuelCost: 790 },
+      { date: '2026-12-16', label: 'ديسمبر 16', orders: 298, activeReps: 32, km: 1674, fuelCost: 650 },
+    ];
+
+    // الحالة الحالية للوحة
+    let config = { ...DEFAULT_CONFIG };
+    let repsData = structuredClone(DEFAULT_REPS_DATA);
+    let dailyData = structuredClone(DEFAULT_DAILY_DATA);
+
+    let activeTab = 'reps';
+    let sortState = { key: 'orders', dir: 'desc' };
+    let dailyChartInstance = null;
+    let branchChartInstance = null;
+
+    // دوال مساعدة للتنسيق
+    const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+    const fmtDec = (n, d = 1) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+    // تعبئة القوائم المنسدلة (الفروع والمناديب)
+    function populateFilters() {
+      const branchSelect = document.getElementById('branchFilter');
+      const repSelect = document.getElementById('repFilter');
+      const currentBranch = branchSelect.value;
+      const currentRep = repSelect.value;
+
+      const branches = [...new Set(repsData.map(r => r.branch))].sort();
+      branchSelect.innerHTML = `<option value="all">كل الفروع</option>` +
+        branches.map(b => `<option value="${b}">${b}</option>`).join('');
+
+      const reps = [...new Set(repsData.map(r => r.rep))].sort();
+      repSelect.innerHTML = `<option value="all">كل المناديب</option>` +
+        reps.map(r => `<option value="${r}">${r}</option>`).join('');
+
+      if (branches.includes(currentBranch)) branchSelect.value = currentBranch;
+      if (reps.includes(currentRep)) repSelect.value = currentRep;
+    }
+
+    // استخراج البيانات المفلترة بناءً على الفترة والفرع والمندوب
+    function getFilteredContext() {
+      const branch = document.getElementById('branchFilter').value;
+      const rep = document.getElementById('repFilter').value;
+      const from = document.getElementById('dateFrom').value || '2026-12-01';
+      const to = document.getElementById('dateTo').value || '2026-12-16';
+
+      const filteredDaily = dailyData.filter(d => d.date >= from && d.date <= to);
+      const totalDailyOrdersAll = dailyData.reduce((s, d) => s + d.orders, 0) || 1;
+      const selectedDailyOrders = filteredDaily.reduce((s, d) => s + d.orders, 0);
+      const periodRatio = Math.max(0, Math.min(1, selectedDailyOrders / totalDailyOrdersAll));
+
+      let filteredReps = repsData.filter(r => {
+        if (branch !== 'all' && r.branch !== branch) return false;
+        if (rep !== 'all' && r.rep !== rep) return false;
+        return true;
+      }).map(r => {
+        const orders = periodRatio === 1 ? r.orders : Math.round(r.orders * periodRatio);
+        const days = periodRatio === 1 ? r.days : Math.max(orders > 0 ? 1 : 0, Math.round(r.days * periodRatio));
+        const km = periodRatio === 1 ? r.km : Math.round(r.km * periodRatio);
+        const fuelCost = periodRatio === 1 ? r.fuelCost : Math.round(r.fuelCost * periodRatio);
+        const liters = config.fuelPricePerLiter > 0 ? (fuelCost / config.fuelPricePerLiter) : (r.liters * periodRatio);
+        const avgPerDay = days > 0 ? orders / days : 0;
+        const fuelPerOrder = orders > 0 ? fuelCost / orders : 0;
+        const kmDays = periodRatio === 1 ? (r.kmDays ?? (r.km > 0 ? Math.round(r.days * 0.4) : 0)) : Math.round((r.kmDays ?? 0) * periodRatio);
+
+        return { ...r, orders, days, km, fuelCost, liters, avgPerDay, fuelPerOrder, kmDays };
+      });
+
+      return { filteredReps, filteredDaily, periodRatio };
+    }
+
+    // تحديث بطاقات المؤشرات (KPIs)
+    function updateKPIs(filteredReps) {
+      const totalOrders = filteredReps.reduce((s, r) => s + r.orders, 0);
+      const totalWorkDays = filteredReps.reduce((s, r) => s + r.days, 0);
+      const activeReps = filteredReps.filter(r => r.orders > 0).length;
+      const activeCars = new Set(filteredReps.filter(r => r.orders > 0).map(r => r.car || r.rep)).size;
+      const avgOrdersPerDay = totalWorkDays > 0 ? totalOrders / totalWorkDays : 0;
+      const totalKm = filteredReps.reduce((s, r) => s + r.km, 0);
+      const totalKmDays = filteredReps.reduce((s, r) => s + (r.km > 0 ? Math.max(1, r.kmDays || 0) : 0), 0);
+      const kmCoveragePct = totalWorkDays > 0 ? Math.round((totalKmDays / totalWorkDays) * 100) : 0;
+      const totalLiters = filteredReps.reduce((s, r) => s + r.liters, 0);
+      const totalFuelCost = filteredReps.reduce((s, r) => s + r.fuelCost, 0);
+      const fuelPerOrder = totalOrders > 0 ? totalFuelCost / totalOrders : 0;
+
+      // تقدير كم لكل طلب على الأيام المسجل فيها كم
+      const ordersOnKmDays = filteredReps.reduce((s, r) => {
+        if (r.km > 0 && r.days > 0) {
+          return s + (r.avgPerDay * Math.max(1, r.kmDays || 0));
+        }
+        return s;
+      }, 0);
+      const kmPerOrder = ordersOnKmDays > 0 ? totalKm / ordersOnKmDays : 0;
+
+      document.getElementById('kpiTotalOrders').textContent = fmtInt(totalOrders);
+      document.getElementById('kpiWorkDaysSub').textContent = `${fmtInt(totalWorkDays)} يوم عمل`;
+      document.getElementById('kpiActiveReps').textContent = fmtInt(activeReps);
+      document.getElementById('kpiActiveCarsSub').textContent = `${fmtInt(activeCars)} سيارة نشطة`;
+      document.getElementById('kpiAvgOrdersPerDay').textContent = fmtDec(avgOrdersPerDay, 1);
+      document.getElementById('kpiTotalKm').textContent = fmtInt(totalKm);
+      document.getElementById('kpiKmCoverageSub').textContent = `مسجلة لـ ${kmCoveragePct}% من أيام العمل`;
+      document.getElementById('kpiTotalLiters').textContent = fmtDec(totalLiters, 1);
+      document.getElementById('kpiTotalFuelCost').textContent = fmtInt(totalFuelCost);
+      document.getElementById('kpiFuelPerOrder').textContent = fmtDec(fuelPerOrder, 2);
+      document.getElementById('kpiKmPerOrder').textContent = fmtDec(kmPerOrder, 1);
+    }
+
+    // تحديث الرسوم البيانية (Chart.js)
+    function updateCharts(filteredReps, filteredDaily) {
+      // 1) الرسم المركب اليومي (أعمدة حمراء للطلبات + خط أخضر للمناديب النشطين)
+      const dailyCtx = document.getElementById('dailyComboChart').getContext('2d');
+      const labels = filteredDaily.map(d => d.label);
+      const ordersSeries = filteredDaily.map(d => d.orders);
+      const repsSeries = filteredDaily.map(d => d.activeReps);
+
+      if (dailyChartInstance) dailyChartInstance.destroy();
+      dailyChartInstance = new Chart(dailyCtx, {
+        data: {
+          labels,
+          datasets: [
+            {
+              type: 'line',
+              label: 'المناديب النشطون',
+              data: repsSeries,
+              borderColor: '#0b6b63',
+              backgroundColor: '#0b6b63',
+              borderWidth: 2.5,
+              tension: 0.35,
+              pointRadius: 3.5,
+              pointHoverRadius: 5,
+              yAxisID: 'yReps',
+            },
+            {
+              type: 'bar',
+              label: 'الطلبات',
+              data: ordersSeries,
+              backgroundColor: '#a61c1c',
+              borderRadius: 4,
+              barPercentage: 0.72,
+              yAxisID: 'yOrders',
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                font: { family: 'Cairo', size: 12, weight: '600' },
+                usePointStyle: true,
+                padding: 16
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { font: { family: 'Cairo', size: 11 }, maxRotation: 40, minRotation: 30 }
+            },
+            yOrders: {
+              type: 'linear',
+              position: 'right',
+              beginAtZero: true,
+              title: { display: true, text: 'الطلبات', font: { family: 'Cairo', size: 11 } },
+              grid: { color: '#e5e7eb' },
+              ticks: { font: { family: 'Cairo', size: 11 } }
+            },
+            yReps: {
+              type: 'linear',
+              position: 'left',
+              beginAtZero: true,
+              suggestedMax: 40,
+              title: { display: true, text: 'المناديب', font: { family: 'Cairo', size: 11 } },
+              grid: { drawOnChartArea: false },
+              ticks: { font: { family: 'Cairo', size: 11 } }
+            }
+          }
+        }
+      });
+
+      // 2) رسم الطلبات حسب الفرع (أعمدة أفقية بلون Teal)
+      const branchTotals = {};
+      filteredReps.forEach(r => {
+        branchTotals[r.branch] = (branchTotals[r.branch] || 0) + r.orders;
+      });
+      const sortedBranches = Object.entries(branchTotals)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 12);
+
+      const branchCtx = document.getElementById('branchBarChart').getContext('2d');
+      if (branchChartInstance) branchChartInstance.destroy();
+      branchChartInstance = new Chart(branchCtx, {
+        type: 'bar',
+        data: {
+          labels: sortedBranches.map(x => x[0]),
+          datasets: [{
+            label: 'الطلبات',
+            data: sortedBranches.map(x => x[1]),
+            backgroundColor: '#0b6b63',
+            borderRadius: 4,
+            barThickness: 16,
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: '#eef2f6' },
+              ticks: { font: { family: 'Cairo', size: 11 } }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { font: { family: 'Cairo', size: 11, weight: '600' } }
+            }
+          }
+        }
+      });
+    }
+
+    // بناء الجدول حسب التبويب المختار
+    function renderTable(filteredReps, filteredDaily) {
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+      const footer = document.getElementById('tableFooterInfo');
+      const query = document.getElementById('tableSearchInput').value.trim().toLowerCase();
+
+      const sortArrow = (key) => {
+        if (sortState.key !== key) return '';
+        return sortState.dir === 'desc' ? ' ▼' : ' ▲';
+      };
+
+      let rows = [];
+
+      if (activeTab === 'reps') {
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-4 w-16">الترتيب</th>
+            <th class="sortable py-3 px-4" data-sort="rep">المندوب${sortArrow('rep')}</th>
+            <th class="sortable py-3 px-4" data-sort="branch">الفرع${sortArrow('branch')}</th>
+            <th class="sortable py-3 px-4" data-sort="orders">الطلبات${sortArrow('orders')}</th>
+            <th class="sortable py-3 px-4" data-sort="days">أيام العمل${sortArrow('days')}</th>
+            <th class="sortable py-3 px-4" data-sort="avgPerDay">متوسط/يوم${sortArrow('avgPerDay')}</th>
+            <th class="sortable py-3 px-4" data-sort="km">كم${sortArrow('km')}</th>
+            <th class="sortable py-3 px-4" data-sort="liters">لتر${sortArrow('liters')}</th>
+            <th class="sortable py-3 px-4" data-sort="fuelCost">بنزين ريال${sortArrow('fuelCost')}</th>
+            <th class="sortable py-3 px-4" data-sort="fuelPerOrder">بنزين/طلب${sortArrow('fuelPerOrder')}</th>
+          </tr>
+        `;
+
+        rows = filteredReps.filter(r =>
+          !query || r.rep.toLowerCase().includes(query) || r.branch.toLowerCase().includes(query)
+        );
+        rows.sort((a, b) => {
+          const valA = a[sortState.key] ?? 0;
+          const valB = b[sortState.key] ?? 0;
+          if (typeof valA === 'string') {
+            return sortState.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+          }
+          return sortState.dir === 'asc' ? valA - valB : valB - valA;
+        });
+
+        tbody.innerHTML = rows.map((r, i) => `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-bold text-slate-500">${i + 1}</td>
+            <td class="py-3 px-4 font-bold text-[#0f212e] whitespace-nowrap">${r.rep}</td>
+            <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${r.branch}</td>
+            <td class="py-3 px-4 font-extrabold text-[#0f212e]">${fmtInt(r.orders)}</td>
+            <td class="py-3 px-4">${fmtInt(r.days)}</td>
+            <td class="py-3 px-4 font-semibold">${fmtDec(r.avgPerDay, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(r.km)}</td>
+            <td class="py-3 px-4">${fmtDec(r.liters, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(r.fuelCost)}</td>
+            <td class="py-3 px-4 font-semibold ${r.fuelPerOrder > 2.5 ? 'text-[#a61c1c]' : 'text-[#0b6b63]'}">${fmtDec(r.fuelPerOrder, 2)}</td>
+          </tr>
+        `).join('') || `<tr><td colspan="10" class="py-8 text-center text-slate-400">لا توجد نتائج مطابقة للبحث</td></tr>`;
+
+        footer.innerHTML = `<span>عرض <strong>${rows.length}</strong> مندوب</span><span>الفرز الحالي: ${sortState.key} (${sortState.dir === 'desc' ? 'تنازلي' : 'تصاعدي'})</span>`;
+
+      } else if (activeTab === 'daily') {
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-4">اليوم</th>
+            <th class="py-3 px-4">التاريخ</th>
+            <th class="py-3 px-4">إجمالي الطلبات</th>
+            <th class="py-3 px-4">المناديب النشطون</th>
+            <th class="py-3 px-4">متوسط/مندوب</th>
+            <th class="py-3 px-4">كم</th>
+            <th class="py-3 px-4">بنزين ريال</th>
+          </tr>
+        `;
+        rows = filteredDaily.filter(d => !query || d.label.includes(query) || d.date.includes(query));
+        tbody.innerHTML = rows.map(d => `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-bold text-[#0f212e]">${d.label}</td>
+            <td class="py-3 px-4 text-slate-500">${d.date}</td>
+            <td class="py-3 px-4 font-extrabold">${fmtInt(d.orders)}</td>
+            <td class="py-3 px-4 text-[#0b6b63] font-bold">${fmtInt(d.activeReps)}</td>
+            <td class="py-3 px-4">${fmtDec(d.activeReps ? d.orders / d.activeReps : 0, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(d.km)}</td>
+            <td class="py-3 px-4">${fmtInt(d.fuelCost)}</td>
+          </tr>
+        `).join('');
+        footer.innerHTML = `<span>عرض <strong>${rows.length}</strong> يوم عمل</span><span>من الفترة المحددة</span>`;
+
+      } else if (activeTab === 'monthly') {
+        const totalOrders = filteredReps.reduce((s, r) => s + r.orders, 0);
+        const totalDays = filteredReps.reduce((s, r) => s + r.days, 0);
+        const totalKm = filteredReps.reduce((s, r) => s + r.km, 0);
+        const totalFuel = filteredReps.reduce((s, r) => s + r.fuelCost, 0);
+        const totalLiters = filteredReps.reduce((s, r) => s + r.liters, 0);
+
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-4">الشهر</th>
+            <th class="py-3 px-4">إجمالي الطلبات</th>
+            <th class="py-3 px-4">أيام العمل</th>
+            <th class="py-3 px-4">متوسط/يوم</th>
+            <th class="py-3 px-4">كم</th>
+            <th class="py-3 px-4">لتر</th>
+            <th class="py-3 px-4">بنزين ريال</th>
+            <th class="py-3 px-4">بنزين/طلب</th>
+          </tr>
+        `;
+        tbody.innerHTML = `
+          <tr class="hover:bg-slate-50 font-semibold">
+            <td class="py-3 px-4 font-bold text-[#0f212e]">ديسمبر 2026</td>
+            <td class="py-3 px-4 font-extrabold">${fmtInt(totalOrders)}</td>
+            <td class="py-3 px-4">${fmtInt(totalDays)}</td>
+            <td class="py-3 px-4">${fmtDec(totalDays ? totalOrders / totalDays : 0, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(totalKm)}</td>
+            <td class="py-3 px-4">${fmtDec(totalLiters, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(totalFuel)}</td>
+            <td class="py-3 px-4 text-[#0b6b63]">${fmtDec(totalOrders ? totalFuel / totalOrders : 0, 2)}</td>
+          </tr>
+        `;
+        footer.innerHTML = `<span>ملخص شهري</span><span>سعر اللتر المعتمد: ${fmtDec(config.fuelPricePerLiter, 2)} ريال</span>`;
+
+      } else if (activeTab === 'branches') {
+        const map = {};
+        filteredReps.forEach(r => {
+          if (!map[r.branch]) map[r.branch] = { branch: r.branch, reps: 0, orders: 0, days: 0, km: 0, liters: 0, fuelCost: 0 };
+          map[r.branch].reps += 1;
+          map[r.branch].orders += r.orders;
+          map[r.branch].days += r.days;
+          map[r.branch].km += r.km;
+          map[r.branch].liters += r.liters;
+          map[r.branch].fuelCost += r.fuelCost;
+        });
+        rows = Object.values(map)
+          .filter(b => !query || b.branch.toLowerCase().includes(query))
+          .sort((a, b) => b.orders - a.orders);
+
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-4">#</th>
+            <th class="py-3 px-4">الفرع</th>
+            <th class="py-3 px-4">عدد المناديب</th>
+            <th class="py-3 px-4">إجمالي الطلبات</th>
+            <th class="py-3 px-4">متوسط/يوم</th>
+            <th class="py-3 px-4">كم</th>
+            <th class="py-3 px-4">بنزين ريال</th>
+            <th class="py-3 px-4">بنزين/طلب</th>
+          </tr>
+        `;
+        tbody.innerHTML = rows.map((b, i) => `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-bold text-slate-500">${i + 1}</td>
+            <td class="py-3 px-4 font-bold text-[#0f212e]">${b.branch}</td>
+            <td class="py-3 px-4">${b.reps}</td>
+            <td class="py-3 px-4 font-extrabold">${fmtInt(b.orders)}</td>
+            <td class="py-3 px-4">${fmtDec(b.days ? b.orders / b.days : 0, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(b.km)}</td>
+            <td class="py-3 px-4">${fmtInt(b.fuelCost)}</td>
+            <td class="py-3 px-4 text-[#0b6b63] font-semibold">${fmtDec(b.orders ? b.fuelCost / b.orders : 0, 2)}</td>
+          </tr>
+        `).join('');
+        footer.innerHTML = `<span>عرض <strong>${rows.length}</strong> فرع</span><span>مرتب تنازلياً حسب إجمالي الطلبات</span>`;
+
+      } else if (activeTab === 'cars') {
+        rows = filteredReps
+          .filter(r => !query || (r.car || '').toLowerCase().includes(query) || r.rep.toLowerCase().includes(query))
+          .sort((a, b) => b.km - a.km);
+
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-4">رقم السيارة</th>
+            <th class="py-3 px-4">المندوب</th>
+            <th class="py-3 px-4">الفرع</th>
+            <th class="py-3 px-4">المسافة (كم)</th>
+            <th class="py-3 px-4">لتر بنزين</th>
+            <th class="py-3 px-4">تكلفة البنزين</th>
+            <th class="py-3 px-4">كم / لتر</th>
+          </tr>
+        `;
+        tbody.innerHTML = rows.map(r => `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-bold text-[#0f212e]">${r.car || '—'}</td>
+            <td class="py-3 px-4">${r.rep}</td>
+            <td class="py-3 px-4 text-slate-600">${r.branch}</td>
+            <td class="py-3 px-4 font-extrabold">${fmtInt(r.km)}</td>
+            <td class="py-3 px-4">${fmtDec(r.liters, 1)}</td>
+            <td class="py-3 px-4">${fmtInt(r.fuelCost)}</td>
+            <td class="py-3 px-4 text-[#0b6b63] font-semibold">${r.liters > 0 ? fmtDec(r.km / r.liters, 1) : '—'}</td>
+          </tr>
+        `).join('');
+        footer.innerHTML = `<span>عرض <strong>${rows.length}</strong> سيارة</span><span>مرتب تنازلياً حسب الكيلومترات</span>`;
+      }
+
+      // تفعيل النقر للفرز على عناوين الأعمدة
+      document.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (sortState.key === key) {
+            sortState.dir = sortState.dir === 'desc' ? 'asc' : 'desc';
+          } else {
+            sortState.key = key;
+            sortState.dir = 'desc';
+          }
+          renderAll();
+        });
+      });
+    }
+
+    // تحديث اللوحة بالكامل
+    function renderAll() {
+      document.getElementById('dashboardTitle').textContent = config.title;
+      document.getElementById('dashboardSubtitle').textContent = config.subtitle;
+      const { filteredReps, filteredDaily } = getFilteredContext();
+      updateKPIs(filteredReps);
+      updateCharts(filteredReps, filteredDaily);
+      renderTable(filteredReps, filteredDaily);
+    }
+
+    // إظهار تنبيه داخل النافذة
+    function showModalNotice(msg, isError = false) {
+      const el = document.getElementById('modalNotice');
+      el.textContent = msg;
+      el.className = `mt-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+        isError ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+      }`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    // تصدير البيانات الحالية إلى CSV
+    function exportToCsv() {
+      const { filteredReps } = getFilteredContext();
+      const headers = ['الترتيب', 'المندوب', 'الفرع', 'السيارة', 'الطلبات', 'أيام العمل', 'متوسط/يوم', 'كم', 'لتر', 'بنزين ريال', 'بنزين/طلب'];
+      const lines = [headers.join(',')];
+      filteredReps.sort((a, b) => b.orders - a.orders).forEach((r, i) => {
+        lines.push([
+          i + 1,
+          `"${r.rep}"`,
+          `"${r.branch}"`,
+          `"${r.car || ''}"`,
+          r.orders,
+          r.days,
+          r.avgPerDay.toFixed(1),
+          r.km,
+          r.liters.toFixed(1),
+          r.fuelCost,
+          r.fuelPerOrder.toFixed(2)
+        ].join(','));
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sales_reps_performance_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ربط الأحداث
+    function bindEvents() {
+      // أزرار الفترات السريعة
+      document.querySelectorAll('.period-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.period-pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const period = btn.dataset.period;
+          const dateFrom = document.getElementById('dateFrom');
+          const dateTo = document.getElementById('dateTo');
+
+          if (period === 'all') {
+            dateFrom.value = '2026-12-01';
+            dateTo.value = '2026-12-16';
+          } else if (period === 'last1') {
+            dateFrom.value = '2026-12-16';
+            dateTo.value = '2026-12-16';
+          } else if (period === 'last7') {
+            dateFrom.value = '2026-12-10';
+            dateTo.value = '2026-12-16';
+          }
+          renderAll();
+        });
+      });
+
+      // تغييرات الفلاتر
+      ['dateFrom', 'dateTo', 'branchFilter', 'repFilter'].forEach(id => {
+        document.getElementById(id).addEventListener('change', () => {
+          if (id === 'dateFrom' || id === 'dateTo') {
+            document.querySelectorAll('.period-pill').forEach(b => b.classList.remove('active'));
+            document.querySelector('.period-pill[data-period="custom"]').classList.add('active');
+          }
+          renderAll();
+        });
+      });
+
+      // زر إعادة ضبط الفلاتر
+      document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+        document.getElementById('dateFrom').value = '2026-12-01';
+        document.getElementById('dateTo').value = '2026-12-16';
+        document.getElementById('branchFilter').value = 'all';
+        document.getElementById('repFilter').value = 'all';
+        document.getElementById('tableSearchInput').value = '';
+        document.querySelectorAll('.period-pill').forEach(b => b.classList.remove('active'));
+        document.querySelector('.period-pill[data-period="all"]').classList.add('active');
+        renderAll();
+      });
+
+      // التبويبات
+      document.querySelectorAll('.tab-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeTab = btn.dataset.tab;
+          renderAll();
+        });
+      });
+
+      // البحث في الجدول
+      document.getElementById('tableSearchInput').addEventListener('input', () => renderAll());
+
+      // تصدير CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+
+      // نافذة إدارة البيانات
+      const modal = document.getElementById('dataModal');
+      document.getElementById('openDataModalBtn').addEventListener('click', () => {
+        document.getElementById('cfgTitle').value = config.title;
+        document.getElementById('cfgSubtitle').value = config.subtitle;
+        document.getElementById('cfgFuelPrice').value = config.fuelPricePerLiter;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      const closeModal = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+      document.getElementById('closeDataModalBtn').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+        config.title = document.getElementById('cfgTitle').value.trim() || DEFAULT_CONFIG.title;
+        config.subtitle = document.getElementById('cfgSubtitle').value.trim() || DEFAULT_CONFIG.subtitle;
+        const price = parseFloat(document.getElementById('cfgFuelPrice').value);
+        if (!isNaN(price) && price > 0) config.fuelPricePerLiter = price;
+        populateFilters();
+        renderAll();
+        closeModal();
+      });
+
+      // إضافة سجل مندوب جديد
+      document.getElementById('addRepForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('newRepName').value.trim();
+        const branch = document.getElementById('newRepBranch').value.trim();
+        const orders = Number(document.getElementById('newRepOrders').value) || 0;
+        const days = Math.max(1, Number(document.getElementById('newRepDays').value) || 1);
+        const km = Number(document.getElementById('newRepKm').value) || 0;
+        const fuelCost = Number(document.getElementById('newRepFuelCost').value) || 0;
+        const car = document.getElementById('newRepCar').value.trim() || `CAR-${repsData.length + 1}`;
+        const liters = config.fuelPricePerLiter > 0 ? fuelCost / config.fuelPricePerLiter : 0;
+
+        repsData.push({ rep: name, branch, orders, days, km, liters, fuelCost, car, kmDays: km > 0 ? Math.max(1, Math.round(days * 0.4)) : 0 });
+        populateFilters();
+        renderAll();
+        e.target.reset();
+        showModalNotice(`تمت إضافة المندوب "${name}" بنجاح.`);
+      });
+
+      // استيراد CSV (إضافة أو استبدال)
+      const parseCsvText = (raw) => {
+        return raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line, idx) => {
+          const cols = line.split(/[,\t;]/).map(c => c.trim().replace(/^"|"$/g, ''));
+          if (cols.length < 4) return null;
+          const rep = cols[0];
+          const branch = cols[1];
+          const orders = Number(cols[2]) || 0;
+          const days = Math.max(1, Number(cols[3]) || 1);
+          const km = Number(cols[4]) || 0;
+          const fuelCost = Number(cols[5]) || 0;
+          const car = cols[6] || `CAR-${idx + 1}`;
+          const liters = config.fuelPricePerLiter > 0 ? fuelCost / config.fuelPricePerLiter : 0;
+          return { rep, branch, orders, days, km, liters, fuelCost, car, kmDays: km > 0 ? Math.max(1, Math.round(days * 0.4)) : 0 };
+        }).filter(Boolean);
+      };
+
+      document.getElementById('appendCsvBtn').addEventListener('click', () => {
+        const parsed = parseCsvText(document.getElementById('csvPasteInput').value);
+        if (!parsed.length) return showModalNotice('لم يتم العثور على صفوف صالحة. تأكد من الصيغة المطلوبة.', true);
+        repsData.push(...parsed);
+        populateFilters();
+        renderAll();
+        showModalNotice(`تمت إضافة ${parsed.length} سجلاً بنجاح.`);
+      });
+
+      document.getElementById('replaceCsvBtn').addEventListener('click', () => {
+        const parsed = parseCsvText(document.getElementById('csvPasteInput').value);
+        if (!parsed.length) return showModalNotice('لم يتم العثور على صفوف صالحة للاستبدال.', true);
+        repsData = parsed;
+        populateFilters();
+        renderAll();
+        showModalNotice(`تم استبدال البيانات بـ ${parsed.length} سجلاً جديداً.`);
+      });
+
+      document.getElementById('restoreDefaultBtn').addEventListener('click', () => {
+        config = { ...DEFAULT_CONFIG };
+        repsData = structuredClone(DEFAULT_REPS_DATA);
+        dailyData = structuredClone(DEFAULT_DAILY_DATA);
+        document.getElementById('cfgTitle').value = config.title;
+        document.getElementById('cfgSubtitle').value = config.subtitle;
+        document.getElementById('cfgFuelPrice').value = config.fuelPricePerLiter;
+        populateFilters();
+        renderAll();
+        showModalNotice('تمت استعادة البيانات الافتراضية بنجاح.');
+      });
+    }
+
+    // بدء التشغيل
+    window.addEventListener('DOMContentLoaded', () => {
+      populateFilters();
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
